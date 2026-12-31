@@ -31,6 +31,9 @@
     const SOURCES = ['現場購買', '線上購買', '儲值贈課換抽'];
     const PAY_METHODS = ['現金', '轉帳', 'LINE Pay'];
 
+    const STORAGE_KEY_PROD = 'mizooming_2027_records';
+    const STORAGE_KEY_TEST = 'mizooming_2027_test_records';
+
     const PRIZE_TIERS = [
       { code: 'S+', name: 'S+ 賞', items: [{ id: 'S+_1', name: 'SMP 髮感設計', total: 1 }] },
       { code: 'S', name: 'S 賞', items: [{ id: 'S_1', name: '全身體雕 100 分鐘＋全身溫罐 120 分鐘', total: 1 }] },
@@ -69,17 +72,39 @@
     };
     const getFulfillLabel = (m) => m === '課程計次券' ? '已發計次券' : (m === '免費到店自取' ? '已自取' : '已寄送');
 
+    const loadRecords = (key) => {
+      try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch { return []; }
+    };
+
     function App() {
+      const [isTestMode, setIsTestMode] = useState(false);
       const [tab, setTab] = useState('overview');
-      const [records, setRecords] = useState(() => {
-        try { return JSON.parse(localStorage.getItem('mizooming_2027_records') || '[]'); } catch { return []; }
-      });
+      const [records, setRecords] = useState(() => loadRecords(STORAGE_KEY_PROD));
       const [toast, setToast] = useState(null);
       const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2200); };
 
+      // 切換正式 / 測試模式
+      const toggleMode = () => {
+        const nextMode = !isTestMode;
+        setIsTestMode(nextMode);
+        setRecords(loadRecords(nextMode ? STORAGE_KEY_TEST : STORAGE_KEY_PROD));
+        showToast(nextMode ? '已切換至【測試模式】' : '已切回【正式模式】');
+      };
+
+      // 清空測試資料
+      const clearTestData = () => {
+        if (!isTestMode) return;
+        if (window.confirm('確定清空所有測試資料？')) {
+          setRecords([]);
+          localStorage.setItem(STORAGE_KEY_TEST, '[]');
+          showToast('測試資料已清空');
+        }
+      };
+
+      // 依當前模式自動儲存到對應的空間
       useEffect(() => {
-        localStorage.setItem('mizooming_2027_records', JSON.stringify(records));
-      }, [records]);
+        localStorage.setItem(isTestMode ? STORAGE_KEY_TEST : STORAGE_KEY_PROD, JSON.stringify(records));
+      }, [records, isTestMode]);
 
       // 計算各項即時庫存與統計
       const inventory = useMemo(() => {
@@ -112,7 +137,7 @@
       const [draws, setDraws] = useState([{ tier: '', itemId: '' }]);
 
       // 補開獎彈窗狀態
-      const [drawModal, setDrawModal] = useState(null); // { recordId, tier, itemId }
+      const [drawModal, setDrawModal] = useState(null);
 
       // 紀錄篩選狀態
       const [search, setSearch] = useState('');
@@ -209,7 +234,9 @@
         const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
-        const a = document.createElement('a'); a.href = url; a.download = `泌乳明師_2027一番賞_${getToday()}.csv`; a.click();
+        const a = document.createElement('a'); a.href = url;
+        a.download = `泌乳明師_2027一番賞_${isTestMode ? '測試_' : ''}${getToday()}.csv`;
+        a.click();
         URL.revokeObjectURL(url);
       };
 
@@ -222,14 +249,30 @@
 
       return (
         <div className="min-h-screen max-w-md mx-auto bg-[#FAF6F1] shadow-sm safe-bottom relative">
+          {/* 測試模式提示條 */}
+          {isTestMode && (
+            <div className="bg-[#D97757] text-white text-xs px-4 py-2 flex items-center justify-between">
+              <span className="font-bold">⚠️ 測試模式中（資料不會影響正式紀錄）</span>
+              <button onClick={clearTestData} className="underline font-semibold ml-2 whitespace-nowrap">清空測試</button>
+            </div>
+          )}
+
           <header className="sticky top-0 z-20 bg-[#FAF6F1]/95 backdrop-blur border-b border-[#E6DCD2] px-4 py-3 flex items-center justify-between">
             <div>
-              <h1 className="text-lg font-bold tracking-wide text-[#5C443D]">泌乳明師｜2027 新春一番賞</h1>
+              <h1 className="text-base font-bold tracking-wide text-[#5C443D]">泌乳明師｜2027 新春一番賞</h1>
               <p className="text-xs text-[#8C746B]">內部登記與庫存總覽</p>
             </div>
-            <span className="bg-[#EFE6DC] text-[#7D5A50] text-xs font-bold px-2.5 py-1 rounded-full">
-              剩 {remainPool} / {TOTAL_POOL}
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={toggleMode}
+                className={`text-xs font-bold px-2.5 py-1 rounded-full border transition ${isTestMode ? 'bg-[#D97757] text-white border-[#D97757]' : 'bg-white text-[#7D5A50] border-[#D8C3B8]'}`}
+              >
+                {isTestMode ? '測試中' : '正式'}
+              </button>
+              <span className="bg-[#EFE6DC] text-[#7D5A50] text-xs font-bold px-2.5 py-1 rounded-full">
+                剩 {remainPool}/{TOTAL_POOL}
+              </span>
+            </div>
           </header>
 
           <main className="p-4 space-y-4">
